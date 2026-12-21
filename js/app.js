@@ -58,6 +58,15 @@ function applyFontSize() {
   document.documentElement.style.setProperty('--fs', fontSize() + 'px');
   if (typeof ed !== 'undefined' && ed) ed.view.requestMeasure();
 }
+const THEMES = { auto: '端末に合わせる', light: 'ライト', dark: 'ダーク' };
+const theme = () => ls.get('theme', 'auto');
+const darkMQ = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const dark = theme() === 'dark' || (theme() === 'auto' && darkMQ.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelector('meta[name=theme-color]').content = dark ? '#151b25' : '#dfe7ee';
+}
+darkMQ.addEventListener?.('change', applyTheme);
 const DEFAULT_SNIPS = [
   { label: 'ルビ', icon: '', text: '｜{}《{|}》' },
   { label: '「」', icon: '', text: '「{}」' },
@@ -90,17 +99,24 @@ const edReady = import('./live.js').then(({ LiveEditor }) => {
     onSelection: (u) => {
       if (cur && ed?.hasFocus) {
         cur.touched = true;
+        // 入力中のスクロールは CodeMirror に任せる（ここでも動かすと二重にスクロールして上下にガクガクする）。
         // フォーカスが入った瞬間は、まだタップした位置が反映されていない（前のカーソル位置のまま）ので動かさない
-        if (u.docChanged || (u.selectionSet && !u.focusChanged)) revealSoon();
+        if (u.selectionSet && !u.docChanged && !u.focusChanged) revealSoon();
       }
       updateCount();
       updateUndo();
     },
     onCellFocus: () => { revealSoon(); },
-    margins: () => ({
-      top: ($('#findbar').hidden ? $('.note-top') : $('#findbar')).getBoundingClientRect().bottom + 12,
-      bottom: $('#note-bar').offsetHeight + 24,
-    }),
+    // CodeMirror がカーソルを見える位置へスクロールするときの余白。
+    // 上は見出しバー、下は「キーボードの上に浮いている下のバー」の上端までを見える範囲として渡す
+    // （CodeMirror は下の余白を innerHeight から測るので、その差に直す）。
+    margins: () => {
+      const vv = window.visualViewport;
+      const visTop = vv ? vv.offsetTop : 0;
+      const head = ($('#findbar').hidden ? $('.note-top') : $('#findbar')).getBoundingClientRect().bottom;
+      const barTop = $('#note-bar').getBoundingClientRect().top;
+      return { top: Math.max(visTop, head) + 12, bottom: Math.max(0, innerHeight - barTop + 16) };
+    },
   });
   return ed;
 });
@@ -1299,9 +1315,9 @@ function drawClock() {
     for (let i = 0; i < 60; i++) {
       const a = (i / 60) * Math.PI * 2;
       const r1 = i % 5 ? 84 : 78;
-      ticks += `<line x1="${100 + Math.sin(a) * r1}" y1="${100 - Math.cos(a) * r1}" x2="${100 + Math.sin(a) * 90}" y2="${100 - Math.cos(a) * 90}" stroke="${i % 5 ? '#c3ccd6' : '#2a3344'}" stroke-width="${i % 5 ? 1 : 2}" stroke-linecap="round"/>`;
+      ticks += `<line x1="${100 + Math.sin(a) * r1}" y1="${100 - Math.cos(a) * r1}" x2="${100 + Math.sin(a) * 90}" y2="${100 - Math.cos(a) * 90}" class="${i % 5 ? 'ck-min' : 'ck-hour'}" stroke-width="${i % 5 ? 1 : 2}" stroke-linecap="round"/>`;
     }
-    svg.innerHTML = `<circle cx="100" cy="100" r="96" fill="#eef2f6"/>${ticks}<g id="hh"><path d="M100 100 L100 52" stroke="#1a2232" stroke-width="5" stroke-linecap="round"/></g><g id="mh"><path d="M100 100 L100 26" stroke="#1a2232" stroke-width="3" stroke-linecap="round"/></g><g id="sh"><path d="M100 112 L100 22" stroke="#7d9cc0" stroke-width="1.2" stroke-linecap="round"/></g><circle cx="100" cy="100" r="6" fill="#1a2232"/>`;
+    svg.innerHTML = `<circle class="ck-face" cx="100" cy="100" r="96"/>${ticks}<g id="hh"><path d="M100 100 L100 52" class="ck-hand" stroke-width="5" stroke-linecap="round"/></g><g id="mh"><path d="M100 100 L100 26" class="ck-hand" stroke-width="3" stroke-linecap="round"/></g><g id="sh"><path d="M100 112 L100 22" stroke="#7d9cc0" stroke-width="1.2" stroke-linecap="round"/></g><circle class="ck-pin" cx="100" cy="100" r="6"/>`;
   }
   const h = now.getHours() % 12 + now.getMinutes() / 60;
   const m = now.getMinutes() + now.getSeconds() / 60;
@@ -1322,6 +1338,7 @@ function renderSettings() {
     row('vault', 'folder', vaultName(), 'vault のフォルダ名') +
     row('resync', 'sync', '一覧を取り直す', '最終同期 ' + last) +
     '<div class="set-sep"></div>' +
+    row('theme', 'moon', '画面の色', THEMES[theme()]) +
     row('fontsize', 'type', '文字の大きさ', fontSize() + 'px') +
     row('snips', 'text-plus', '挿入ボタン', snips().map((x) => x.label || '◇').join('　') || 'なし') +
     '<div class="set-sep"></div>' +
@@ -1344,6 +1361,13 @@ async function settingsAction(act) {
   if (act === 'sumkey') {
     const v = await promptSheet({ title: '一覧に出すプロパティ', icon: 'list', value: sumKey() });
     if (v && v.trim()) { ls.set('sumKey', v.trim()); await rebuildInfo(); renderSettings(); }
+    return;
+  }
+  if (act === 'theme') {
+    const keys = Object.keys(THEMES);
+    ls.set('theme', keys[(keys.indexOf(theme()) + 1) % keys.length]);
+    applyTheme();
+    renderSettings();
     return;
   }
   if (act === 'fontsize') {

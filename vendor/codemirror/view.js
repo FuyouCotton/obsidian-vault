@@ -537,10 +537,11 @@ function clipMargins(rect, margins) {
 }
 function windowRect(win) {
     let vp = win.visualViewport;
+    // [vault 改変] iPhone ではキーボード表示中に見えている範囲が offsetTop だけずれるので、それを足す
     if (vp)
         return {
-            left: 0, right: vp.width,
-            top: 0, bottom: vp.height
+            left: vp.offsetLeft, right: vp.offsetLeft + vp.width,
+            top: vp.offsetTop, bottom: vp.offsetTop + vp.height
         };
     return { left: 0, right: win.innerWidth,
         top: 0, bottom: win.innerHeight };
