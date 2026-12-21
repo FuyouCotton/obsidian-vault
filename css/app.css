@@ -523,9 +523,11 @@ html[data-theme="dark"] .clock .ck-hour { stroke: #c9d3df; }
 .md table { border-collapse: collapse; width: 100%; font-size: .92em; }
 /* 長い文字はセルの中で折り返す（区切りのない長い英数字だけは表ごと横にスクロール） */
 .md th, .md td {
-  padding: 10px 14px; border-bottom: 1px solid var(--edge); text-align: left; vertical-align: top;
-  white-space: normal; overflow-wrap: break-word; line-height: 1.6; min-width: 4.5em;
+  padding: 8px 12px; border-bottom: 1px solid var(--edge); text-align: left; vertical-align: top;
+  white-space: normal; overflow-wrap: break-word; line-height: 1.6;
 }
+/* 縦の罫線（マスの区切り） */
+.md th + th, .md td + td { border-left: 1px solid var(--edge); }
 .md th { font-weight: 600; color: var(--ink-2); background: rgba(var(--w), .5); }
 .md tr:last-child td { border-bottom: 0; }
 .md .math { font-family: var(--mono); font-size: .9em; color: var(--ink-2); }

@@ -224,7 +224,23 @@ export class Renderer {
         i += 2;
         const rows = [];
         while (i < n && lines[i].includes('|') && !isBlank(lines[i])) rows.push(splitRow(lines[i++]));
-        const cell = (tag, c, k) => `<${tag}${align[k] ? ` style="text-align:${align[k]}"` : ''}>${this.inline(c)}</${tag}>`;
+        // 列ごとに一番長いセルの見た目の幅（em）を見積もる。短い列は折り返さず、
+        // 長い列は最低限の幅を持たせて細長くならないようにする（収まらなければ表ごと横にスクロール）
+        const ems = (c) => {
+          const t = c.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`~=]/g, '');
+          let w = 0;
+          for (const ch of t) w += /[\u0000-\u00ff\uff61-\uff9f]/.test(ch) ? 0.55 : 1;
+          return w;
+        };
+        const colW = head.map((h, k) => Math.max(ems(h), ...rows.map((r) => ems(r[k] ?? ''))));
+        const colStyle = (k) => {
+          const st = [];
+          if (align[k]) st.push(`text-align:${align[k]}`);
+          if (colW[k] <= 8) st.push('white-space:nowrap');
+          else st.push(`min-width:${Math.min(colW[k], 12).toFixed(1)}em`);
+          return ` style="${st.join(';')}"`;
+        };
+        const cell = (tag, c, k) => `<${tag}${colStyle(k)}>${this.inline(c)}</${tag}>`;
         out += `<div class="table-wrap"><table><thead><tr>${head.map((c, k) => cell('th', c, k)).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${head.map((_, k) => cell('td', r[k] ?? '', k)).join('')}</tr>`).join('')}</tbody></table></div>`;
         continue;
       }
