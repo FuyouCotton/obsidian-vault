@@ -415,6 +415,7 @@ html[data-theme="dark"] .clock .ck-hour { stroke: #c9d3df; }
 .cm-imgw .img-missing { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; border: 1px dashed var(--ink-4); color: var(--ink-3); font-size: 14px; }
 .cm-block { padding: 6px 0 10px; cursor: pointer; white-space: normal; }
 .cm-block > :last-child { margin-bottom: 0; }
+.cm-block td[contenteditable]:focus, .cm-block th[contenteditable]:focus { white-space: pre-wrap !important; }
 .cm-block td[contenteditable], .cm-block th[contenteditable] { cursor: text; outline: none; -webkit-user-select: text; user-select: text; }
 .cm-block .table-wrap { margin: 0; }
 /* 表の右（列）と下（行）の「＋」 */

@@ -226,7 +226,8 @@ export class Renderer {
         while (i < n && lines[i].includes('|') && !isBlank(lines[i])) rows.push(splitRow(lines[i++]));
         // 列ごとに一番長いセルの見た目の幅（em）を見積もる。短い列は折り返さず、
         // 長い列は最低限の幅を持たせて細長くならないようにする（収まらなければ表ごと横にスクロール）
-        const ems = (c) => {
+        const ems = (c) => Math.max(...c.split(/<br\s*\/?>/i).map(emsLine));
+        const emsLine = (c) => {
           const t = c.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`~=]/g, '');
           let w = 0;
           for (const ch of t) w += /[\u0000-\u00ff\uff61-\uff9f]/.test(ch) ? 0.55 : 1;
@@ -329,6 +330,8 @@ export class Renderer {
     s = s.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (_, b, c) => keep(`<code>${esc(c.replace(/^ ([\s\S]*) $/, '$1'))}</code>`));
     // エスケープ
     s = s.replace(/\\([\\`*_{}\[\]()#+\-.!|~=<>$%^])/g, (_, c) => keep(esc(c)));
+    // <br> は改行として表示する（コードの中の <br> は上で退避済みなので文字のまま）
+    s = s.replace(/<br\s*\/?>/gi, () => keep('<br>'));
     // コメント
     s = s.replace(/%%[\s\S]*?(%%|$)/g, '').replace(/<!--[\s\S]*?(-->|$)/g, '');
     // 数式

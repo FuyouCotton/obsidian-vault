@@ -259,9 +259,9 @@ class BlockW extends WidgetType {
     /** 編集中のセルを確定し、書き換え内容を返す（変わっていなければ null） */
     const finish = () => {
       if (!editing) return null;
-      const { cell, raw, html } = editing;
+      const { cell, raw, shown, html } = editing;
       editing = null;
-      const text = cell.textContent.replace(/\u00a0/g, ' ').replace(/\r?\n/g, ' ').replace(/(?<!\\)\|/g, '\\|');
+      const text = editedCell(raw, shown, cell.textContent);
       if (text === raw) { cell.innerHTML = html; this.ctx.hydrate(cell); return null; }
       const { line, cells, col } = locate(cell);
       if (col < cells.length) {
@@ -311,9 +311,10 @@ class BlockW extends WidgetType {
       if (view.state.readOnly) { cell.blur(); return; }
       const { line, cells, col } = locate(cell);
       const raw = col < cells.length ? line.text.slice(cells[col].s, cells[col].e) : '';
-      editing = { cell, raw, html: cell.innerHTML };
-      if (cell.textContent !== raw) {
-        cell.textContent = raw;
+      const shown = cellTokens(raw).map((t) => (t.length > 1 ? '\n' : t)).join('');
+      editing = { cell, raw, shown, html: cell.innerHTML };
+      if (cell.textContent !== shown || cell.childElementCount) {
+        cell.textContent = shown;
         const sel = getSelection();
         const r = document.createRange();
         r.selectNodeContents(cell);
@@ -332,7 +333,7 @@ class BlockW extends WidgetType {
     el.addEventListener('keydown', (e) => {
       if (!editing || e.isComposing) return;
       if (e.key === 'Enter') { e.preventDefault(); editing.cell.blur(); }
-      if (e.key === 'Escape') { e.preventDefault(); editing.cell.textContent = editing.raw; editing.cell.blur(); }
+      if (e.key === 'Escape') { e.preventDefault(); editing.cell.textContent = editing.shown; editing.cell.blur(); }
     });
     el._tableActions = { addRow, addColumn };
   }
@@ -360,6 +361,23 @@ class BlockW extends WidgetType {
     a.forEach((c, i) => { if (c !== document.activeElement) { c.innerHTML = b[i].innerHTML; this.ctx.hydrate(c); } });
     return true;
   }
+}
+
+// ---- 表のセルの <br> ----
+// 表の中の改行は Markdown では <br> と書く。編集中は本物の改行として見せ、保存時に <br> へ戻す。
+const cellTokens = (raw) => raw.match(/<br\s*\/?>|[\s\S]/gi) || [];
+/** 編集後の文字列を Markdown に戻す。触っていない前後は元の書き方（<br/> など）のまま残す */
+function editedCell(raw, shown, now) {
+  if (now === shown) return raw;
+  const tok = cellTokens(raw);
+  const max = Math.min(shown.length, now.length);
+  let p = 0;
+  while (p < max && shown[p] === now[p]) p++;
+  let q = 0;
+  while (q < max - p && shown[shown.length - 1 - q] === now[now.length - 1 - q]) q++;
+  const br = tok.find((t) => t.length > 1) || '<br>';
+  const mid = now.slice(p, now.length - q).replace(/\u00a0/g, ' ').replace(/\r?\n/g, br);
+  return (tok.slice(0, p).join('') + mid + tok.slice(tok.length - q).join('')).replace(/(?<!\\)\|/g, '\\|');
 }
 
 // ---- 装飾の組み立て ----
