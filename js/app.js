@@ -387,6 +387,9 @@ async function createNote(rawName, parentId, content = '') {
   }
 }
 
+// vault の一番上からのパス（PC の Obsidian の「パスをコピー」と同じ形）
+const copyPathAction = (id) => ({ label: 'パスをコピー', icon: 'link', value: 'copied', tap: () => copyText(vault.path(id)) });
+
 async function fileMenu(id) {
   const f = vault.get(id);
   if (!f) return;
@@ -394,6 +397,7 @@ async function fileMenu(id) {
     title: baseName(f.name), icon: 'file',
     actions: [
       starAction(id),
+      copyPathAction(id),
       { label: '名前を変更', icon: 'type', value: 'rename' },
       { label: '移動', icon: 'folder-move', value: 'move' },
       { label: '削除', icon: 'trash', value: 'delete' },
@@ -1615,6 +1619,7 @@ function bindUI() {
       actions: [
         { label: '全文をコピー', icon: 'copy', value: 'copied', tap: () => copyText(ed.value) },
         { label: '本文だけコピー（プロパティを除く）', icon: 'copy', value: 'copied', tap: () => copyText(splitFrontmatter(ed.value).body.replace(/^\n+/, '')) },
+        copyPathAction(id),
         { label: '見出し', icon: 'toc', value: 'toc' },
         ...(cur.readOnly ? [] : [{ label: '検索と置換', icon: 'swap', value: 'find' }]),
         starAction(id),
