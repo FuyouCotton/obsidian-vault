@@ -194,6 +194,19 @@ function needLogin() {
   setSyncState('auth');
   if (cur?.dirty) setStatus('auth');
 }
+// 期限切れなら自動でログインし直す。できないときだけ「再ログイン」を出す
+let renewing = false;
+async function renewLogin() {
+  if (DEMO) { needLogin(); return; }
+  if (renewing) return;
+  renewing = true;
+  setSyncState('syncing');
+  const idle = () => !cur && !document.hidden && !session.signedIn() && !$('.sheet')
+    && !document.activeElement?.matches('input, textarea, [contenteditable="true"]');
+  const left = idle() && await auth.silentLogin(idle);
+  renewing = false;
+  if (!left && !session.signedIn()) needLogin();
+}
 async function doLogin() {
   // standalone ではページ遷移するので、先に編集中の内容を確実に退避する
   if (!DEMO && (auth.isStandalone() || !window.google?.accounts)) {
@@ -1743,7 +1756,7 @@ function bindUI() {
     } else if (session.signedIn() && Date.now() - S.lastSync > 20000) {
       sync();
     } else if (!session.signedIn() && session.everSignedIn()) {
-      needLogin();
+      renewLogin();
     }
   });
   addEventListener('pagehide', () => flushDraft());
@@ -1825,7 +1838,7 @@ async function boot() {
   session.preload();
   // 2) 裏で Drive と差分を取る
   if (session.signedIn()) { sync(); if (!S.email) fetchAbout(); }
-  else needLogin();
+  else renewLogin();
 
   if ('serviceWorker' in navigator && !LOCAL) navigator.serviceWorker.register('sw.js').catch(() => {});
 }

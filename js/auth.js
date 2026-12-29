@@ -5,6 +5,7 @@
 export const SCOPE = 'https://www.googleapis.com/auth/drive';
 const KEY = 'od.token';
 const HINT = 'od.hint';
+const SILENT = 'od.silent'; // 自動ログインを試した印。成功すると消える（失敗を繰り返さないため）
 
 export class AuthError extends Error {
   constructor(msg = 'auth') { super(msg); this.name = 'AuthError'; }
@@ -25,6 +26,7 @@ function read() {
 function store(token, expiresIn) {
   // 期限の 1 分前を実質の期限にする
   localStorage.setItem(KEY, JSON.stringify({ token, exp: Date.now() + (Number(expiresIn) - 60) * 1000 }));
+  localStorage.removeItem(SILENT);
   emit();
 }
 
@@ -46,7 +48,7 @@ const hint = () => localStorage.getItem(HINT) || '';
 
 /** リダイレクトから戻ってきたときの処理。起動直後に呼ぶ */
 export function handleRedirect() {
-  if (!location.hash.includes('access_token=')) return false;
+  if (!/[#&](access_token|error)=/.test(location.hash)) return false;
   const p = new URLSearchParams(location.hash.slice(1));
   const ok = p.get('state') && p.get('state') === localStorage.getItem('od.state');
   localStorage.removeItem('od.state');
@@ -103,7 +105,24 @@ export function login() {
   });
 }
 
-function redirectLogin() {
+/**
+ * 期限切れのとき、画面を出さずにトークンを取り直す（Google 側にログインが残っていれば操作は不要）。
+ * ページ遷移するので、入力中でないときだけ呼ぶ。遷移しなかったら false を返す。
+ * canLeave: 通信の確認が終わった時点で、まだ遷移してよいか
+ */
+export async function silentLogin(canLeave) {
+  if (!hasClientId() || !hint() || localStorage.getItem(SILENT)) return false;
+  // 圏外のまま遷移するとエラー画面で止まるので、先に Google へつながるか確かめる
+  try {
+    await fetch('https://accounts.google.com/generate_204', { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(3000) });
+  } catch { return false; }
+  if (!canLeave()) return false;
+  localStorage.setItem(SILENT, '1');
+  redirectLogin(true);
+  return true;
+}
+
+function redirectLogin(silent = false) {
   const state = crypto.getRandomValues(new Uint32Array(4)).join('-');
   localStorage.setItem('od.state', state);
   const p = new URLSearchParams({
@@ -117,13 +136,17 @@ function redirectLogin() {
   const h = hint();
   if (h) p.set('login_hint', h);
   else p.set('prompt', 'select_account');
-  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + p;
+  if (silent) p.set('prompt', 'none');
+  const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + p;
+  if (silent) location.replace(url);
+  else location.href = url;
   return new Promise(() => {});
 }
 
 export function signOut() {
   const t = read();
   localStorage.removeItem(KEY);
+  localStorage.removeItem(HINT);
   if (t?.token && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(t.token, () => {});
   emit();
 }
