@@ -663,6 +663,30 @@ export class LiveEditor {
     this.undone = [];
     this.ro = new Compartment();
     this.view = new EditorView({ parent, state: this.makeState('') });
+    // フォーカスで装飾が変わる前にタップ位置を記録。冒頭に誤着地した場合だけ補正。
+    const view = this.view, dom = view.contentDOM;
+    let tap;
+    dom.addEventListener('touchstart', e => {
+      tap = null;
+      if (e.touches.length !== 1 || !e.target.closest('.cm-line') ||
+          e.target.closest('a,button,input,[contenteditable=false],.cm-block')) return;
+      const { clientX: x, clientY: y } = e.touches[0];
+      const pos = view.posAtCoords({ x, y });
+      if (pos > 0 && view.state.doc.lineAt(pos).number > 1)
+        tap = { pos, doc: view.state.doc, time: e.timeStamp };
+    }, { passive: true });
+    for (const type of ['touchmove', 'touchcancel'])
+      dom.addEventListener(type, () => { tap = null; }, { passive: true });
+    dom.addEventListener('touchend', e => {
+      const hit = tap;
+      if (!hit || e.defaultPrevented || e.timeStamp - hit.time > 350) return;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const sel = view.state.selection.main;
+        if (tap === hit && view.hasFocus && !view.composing && view.state.doc === hit.doc &&
+            sel.empty && sel.head === 0 && window.getSelection()?.isCollapsed)
+          this.select(hit.pos, hit.pos);
+      }));
+    }, { passive: true });
   }
 
   makeState(doc) {

@@ -299,7 +299,7 @@ async function checkOpenNote() {
   try {
     const doc = await fetchDoc(c.id, f);
     if (cur !== c || c.dirty) return;
-    loadDoc(doc, null);
+    loadDoc(doc, null, true);
     toast('最新の内容に更新', 'sync');
   } catch {}
 }
@@ -563,7 +563,7 @@ async function openNote(id, { push = true, mode, heading, focus = false } = {}) 
       if (my !== openSeq) return;
       if (!cur.dirty) {
         const y = window.scrollY;
-        loadDoc(doc, cached ? null : draft);
+        loadDoc(doc, cached ? null : draft, !!cached);
         window.scrollTo(0, y);
       }
     }
@@ -592,7 +592,7 @@ async function fetchDoc(id, meta) {
   return doc;
 }
 
-function loadDoc(doc, draft) {
+function loadDoc(doc, draft, refreshing = false) {
   cur.base = doc;
   cur.readOnly = !!doc.binary;
   if (doc.binary) {
@@ -612,7 +612,12 @@ function loadDoc(doc, draft) {
     text = draft.text;
     cur.dirty = true;
   }
-  ed.setValue(text);
+  // 同じノートの再取得時だけ選択範囲を維持する。
+  const sel = refreshing && ed.view.state.selection.main;
+  if (!refreshing || ed.value !== text) {
+    ed.setValue(text);
+    if (sel) ed.select(Math.min(sel.anchor, text.length), Math.min(sel.head, text.length));
+  }
   refreshView();
   updateCount();
   updateUndo();
@@ -1704,20 +1709,29 @@ function bindUI() {
   // ソフトウェアキーボードの上にツールバーを出す
   const vv = window.visualViewport;
   if (vv) {
+    const bar = $('#note-bar');
+    let frame = 0, timer = 0, previous = -1;
     const place = () => {
-      const off = Math.max(0, innerHeight - vv.height - vv.offsetTop);
-      const bar = $('#note-bar');
-      bar.style.bottom = off + 'px';
-      bar.classList.toggle('kb', off > 80);
+      frame = 0;
+      const off = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop));
+      bar.classList.toggle('kb', innerHeight - vv.height > 80);
+      if (off === previous) return;
+      previous = off;
+      bar.style.translate = '0 ' + (-off) + 'px';
     };
-    let lastH = vv.height;
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(place);
+    };
     vv.addEventListener('resize', () => {
-      place();
-      // キーボードが出た（見える範囲が縮んだ）ら、出終わるのを待ってカーソルを見える位置へ
-      if (vv.height < lastH - 80) { setTimeout(revealCaret, 80); setTimeout(revealCaret, 400); setTimeout(revealCaret, 750); }
-      lastH = vv.height;
+      schedule();
+      clearTimeout(timer);
+      const note = cur;
+      if (innerHeight - vv.height > 80) timer = setTimeout(() => {
+        if (cur === note && !ed?.view.composing) revealSoon();
+      }, 160);
     });
-    vv.addEventListener('scroll', place);
+    vv.addEventListener('scroll', schedule);
+    schedule();
   }
 
   // アプリに戻ってきたら差分を取る。離れるときは保存
