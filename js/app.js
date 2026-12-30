@@ -1542,6 +1542,7 @@ function revealCaret() {
   const a = document.activeElement;
   let rect = null;
   if (a?.isContentEditable && a.closest?.('.cm-block')) rect = a.getBoundingClientRect();
+  else if (!ed.view.state.selection.main.empty) return; // 範囲選択中は動かさない（指の下で画面がずれて選べなくなる）
   else if (ed.hasFocus) rect = ed.view.coordsAtPos(ed.view.state.selection.main.head);
   if (!rect) return;
   const vv = window.visualViewport;

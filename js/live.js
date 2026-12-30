@@ -629,7 +629,10 @@ function liveField(ctx) {
   return StateField.define({
     create(state) { const key = activeKey(state); return { key, deco: build(state, ctx, key) }; },
     update(v, tr) {
-      const key = activeKey(tr.state);
+      let key = activeKey(tr.state);
+      // 範囲選択の間は、記号表示にする行を変えない。選択が行をまたぐたびに表示が組み変わると、
+      // 指の下で文字がずれて、iOS の選択ハンドルが外れてしまう
+      if (!tr.docChanged && key && key !== 'all' && v.key !== 'all' && !tr.state.selection.main.empty) key = v.key;
       if (!tr.docChanged && key === v.key && !tr.effects.some((e) => e.is(refresh))) return v;
       return { key, deco: build(tr.state, ctx, key) };
     },
