@@ -1,7 +1,7 @@
 // アプリ本体（HTML/CSS/JS）だけをキャッシュして、起動を速くする。
 // Google の API やファイルの中身はここでは扱わない（IndexedDB 側で管理）。
 // 更新を公開したら VERSION を上げる。
-const VERSION = 'v13';
+const VERSION = 'v14';
 const SHELL = [
   './', 'index.html', 'config.js', 'css/app.css', 'manifest.webmanifest',
   'js/app.js', 'js/auth.js', 'js/db.js', 'js/drive.js', 'js/find.js', 'js/live.js', 'js/md.js', 'js/text.js', 'js/vault.js',
@@ -24,6 +24,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  if (url.pathname.endsWith('/privacy.html')) return; // アプリとは別のページ
   const key = e.request.mode === 'navigate' ? 'index.html' : e.request;
   // 古いキャッシュをすぐ返し、裏で最新を取り直す
   e.respondWith(
